@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phishing Email Detector</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #fff5f7, #ffe0e6, #fde2e8);
+      padding: 24px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Decorative blobs */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(100px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      width: 400px; height: 400px;
+      background: #fda4af;
+      opacity: 0.2;
+      top: -100px; left: -80px;
+    }
+    body::after {
+      width: 350px; height: 350px;
+      background: #e9d5ff;
+      opacity: 0.2;
+      bottom: -80px; right: -60px;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 600px;
+      background: rgba(255,255,255,0.65);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.8);
+      border-radius: 24px;
+      padding: 40px 36px;
+      box-shadow: 0 4px 24px rgba(253,164,175,0.12), 0 1px 3px rgba(0,0,0,0.04);
+      animation: slideUp 0.6s ease-out;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      text-align: center;
+      margin-bottom: 6px;
+      color: #1f2937;
+    }
+    h1 span { background: linear-gradient(90deg,#fb7185,#e11d48); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+    .subtitle {
+      text-align: center;
+      color: #9ca3af;
+      font-size: 0.9rem;
+      margin-bottom: 28px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 180px;
+      border: 2px solid #fecdd3;
+      border-radius: 16px;
+      padding: 16px;
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.95rem;
+      color: #374151;
+      background: rgba(255,255,255,0.5);
+      resize: none;
+      outline: none;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    textarea::placeholder { color: #d1d5db; }
+    textarea:focus {
+      border-color: #fb7185;
+      box-shadow: 0 0 0 4px rgba(251,113,133,0.12);
+    }
+
+    .btn-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 16px;
+    }
+
+    .char-count {
+      font-size: 0.75rem;
+      color: #d1d5db;
+    }
+
+    button {
+      padding: 12px 32px;
+      border: none;
+      border-radius: 50px;
+      font-family: 'Outfit', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .btn-check {
+      background: #1f2937;
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(31,41,55,0.25);
+    }
+    .btn-check:hover {
+      background: #111827;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 24px rgba(31,41,55,0.35);
+    }
+    .btn-check:active { transform: scale(0.97); }
+    .btn-check:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .btn-example {
+      background: none;
+      border: none;
+      color: #fb7185;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 0;
+    }
+    .btn-example:hover { color: #e11d48; }
+
+    /* Loading spinner */
+    .loading {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    .loading.active { display: flex; }
+    .spinner {
+      width: 36px; height: 36px;
+      border: 4px solid #fecdd3;
+      border-top-color: #f43f5e;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    .loading p { color: #fb7185; font-size: 0.85rem; }
+
+    /* Result card */
+    .result-card {
+      display: none;
+      margin-top: 24px;
+      border-radius: 20px;
+      overflow: hidden;
+      animation: scaleIn 0.4s ease-out;
+    }
+    .result-card.active { display: block; }
+
+    .result-strip { height: 5px; }
+    .strip-safe   { background: linear-gradient(90deg,#34d399,#10b981); }
+    .strip-danger { background: linear-gradient(90deg,#fb7185,#e11d48); }
+
+    .result-body {
+      padding: 24px;
+      background: rgba(255,255,255,0.5);
+      border: 1px solid rgba(255,255,255,0.7);
+      border-top: none;
+      border-radius: 0 0 20px 20px;
+      text-align: center;
+    }
+
+    .result-icon {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 12px;
+      color: #fff;
+      font-size: 1.8rem;
+    }
+    .icon-safe   { background: linear-gradient(135deg,#34d399,#10b981); box-shadow: 0 4px 20px rgba(16,185,129,0.3); }
+    .icon-danger { background: linear-gradient(135deg,#fb7185,#e11d48); box-shadow: 0 4px 20px rgba(225,29,72,0.3); }
+
+    .result-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 4px; }
+    .title-safe   { color: #059669; }
+    .title-danger { color: #e11d48; }
+
+    .result-msg { color: #6b7280; font-size: 0.85rem; margin-bottom: 20px; line-height: 1.5; }
+
+    /* Risk bar */
+    .risk-section { margin-bottom: 20px; }
+    .risk-header { display: flex; justify-content: space-between; font-size: 0.7rem; margin-bottom: 6px; }
+    .risk-label  { color: #9ca3af; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
+    .risk-pct    { color: #374151; font-weight: 700; }
+    .risk-track  { height: 10px; background: #fce7f3; border-radius: 99px; overflow: hidden; }
+    .risk-fill   { height: 100%; border-radius: 99px; transition: width 1s ease-out; width: 0; }
+    .fill-safe   { background: linear-gradient(90deg,#34d399,#10b981); }
+    .fill-danger { background: linear-gradient(90deg,#fb7185,#e11d48); }
+
+    /* Pills */
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 16px; }
+    .pill {
+      padding: 4px 12px;
+      border-radius: 99px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      border: 1px solid;
+    }
+    .pill-danger  { background: #fff1f2; border-color: #fda4af; color: #e11d48; }
+    .pill-safe    { background: #ecfdf5; border-color: #6ee7b7; color: #059669; }
+
+    .btn-reset {
+      background: none;
+      border: none;
+      color: #9ca3af;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-reset:hover { color: #fb7185; }
+
+    footer {
+      position: relative;
+      z-index: 1;
+      margin-top: 32px;
+      color: #d1d5db;
+      font-size: 0.75rem;
+    }
+
+    @keyframes slideUp { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes scaleIn { from { opacity:0; transform:scale(0.95); } to { opacity:1; transform:scale(1); } }
+    @keyframes spin    { to { transform:rotate(360deg); } }
+
+    @media (max-width: 640px) {
+      .container { padding: 28px 20px; }
+      h1 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>🛡️ Phishing Email <span>Detector</span></h1>
+    <p class="subtitle">Paste any email below to scan for phishing threats</p>
+
+    <textarea id="emailInput" placeholder="Paste email content here..."></textarea>
+
+    <div class="btn-row">
+      <span class="char-count" id="charCount">0 characters</span>
+      <div style="display:flex;gap:12px;align-items:center;">
+        <button class="btn-example" onclick="loadExample()">⚡ Try example</button>
+        <button class="btn-check" id="scanBtn" onclick="checkEmail()">Check Email</button>
+      </div>
+    </div>
+
+    <div class="loading" id="loading">
+      <div class="spinner"></div>
+      <p>Analyzing email patterns…</p>
+    </div>
+
+    <div class="result-card" id="resultCard">
+      <div class="result-strip" id="resultStrip"></div>
+      <div class="result-body">
+        <div class="result-icon" id="resultIcon"></div>
+        <div class="result-title" id="resultTitle"></div>
+        <p class="result-msg" id="resultMsg"></p>
+
+        <div class="risk-section">
+          <div class="risk-header">
+            <span class="risk-label">Threat Probability</span>
+            <span class="risk-pct" id="riskPct"></span>
+          </div>
+          <div class="risk-track">
+            <div class="risk-fill" id="riskFill"></div>
+          </div>
+        </div>
+
+        <div class="pills" id="pills"></div>
+        <button class="btn-reset" onclick="resetApp()">↻ Scan another email</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>SentiShield · AI Phishing Detector · 2026</footer>
+
+  <script>
+    const emailInput = document.getElementById('emailInput');
+    const charCount  = document.getElementById('charCount');
+    const scanBtn    = document.getElementById('scanBtn');
+    const loading    = document.getElementById('loading');
+    const resultCard = document.getElementById('resultCard');
+
+    // Character counter
+    emailInput.addEventListener('input', () => {
+      const n = emailInput.value.length;
+      charCount.textContent = n + ' character' + (n === 1 ? '' : 's');
+    });
+
+    // Example toggle
+    const EXAMPLES = [
+      "Subject: URGENT - Your PayPal Account Has Been Suspended\n\nDear Customer,\n\nWe detected unusual login activity on your account. To protect your funds, access has been temporarily suspended.\n\nVerify your identity immediately:\nhttp://secure-paypal-verify.com/restore?token=abc123\n\nFailure to act within 24 hours will result in permanent closure.\n\nPayPal Security Team",
+      "Hi Sarah,\n\nJust a quick reminder that our team standup is at 10 AM tomorrow. We'll review the Q3 roadmap and assign owners.\n\nPlease fill out the progress tracker before the meeting.\n\nCheers,\nMarcus"
+    ];
+    let exIdx = 0;
+    function loadExample() {
+      emailInput.value = EXAMPLES[exIdx];
+      emailInput.dispatchEvent(new Event('input'));
+      exIdx = (exIdx + 1) % EXAMPLES.length;
+    }
+
+    // Main analysis
+    async function checkEmail() {
+      const text = emailInput.value.trim();
+      if (!text) {
+        emailInput.style.borderColor = '#fb7185';
+        setTimeout(() => emailInput.style.borderColor = '#fecdd3', 1500);
+        return;
+      }
+
+      scanBtn.disabled = true;
+      loading.classList.add('active');
+      resultCard.classList.remove('active');
+
+      try {
+        const res = await fetch('http://127.0.0.1:5000/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: text })
+        });
+        
+        const responseText = await res.text();
+        let data;
+        try {
+          data = JSON.parse(responseText);
+        } catch (e) {
+          throw new Error('Invalid server response: ' + responseText);
+        }
+        
+        if (!res.ok || data.error) {
+          throw new Error(data.error || `Server error: ${res.status}`);
+        }
+        
+        showResult(data, text);
+      } catch (err) {
+        alert('Error: ' + err.message);
+        scanBtn.disabled = false;
+      } finally {
+        loading.classList.remove('active');
+      }
+    }
+
+    function showResult(data, text) {
+      const isPhishing = data.prediction === 'Phishing';
+      const score = data.risk_score;
+      const t = isPhishing ? 'danger' : 'safe';
+
+      // Strip
+      document.getElementById('resultStrip').className = 'result-strip strip-' + t;
+
+      // Icon
+      const iconEl = document.getElementById('resultIcon');
+      iconEl.className = 'result-icon icon-' + t;
+      iconEl.textContent = isPhishing ? '⚠' : '✓';
+
+      // Title
+      const titleEl = document.getElementById('resultTitle');
+      titleEl.className = 'result-title title-' + t;
+      titleEl.textContent = isPhishing ? 'Phishing Detected' : 'Email is Safe';
+
+      // Message
+      document.getElementById('resultMsg').textContent = isPhishing
+        ? 'This email shows strong phishing signals. Do NOT click any links or share personal information.'
+        : 'No threats detected. This email appears legitimate.';
+
+      // Risk bar
+      document.getElementById('riskPct').textContent = score.toFixed(1) + '%';
+      const fill = document.getElementById('riskFill');
+      fill.className = 'risk-fill fill-' + t;
+      requestAnimationFrame(() => fill.style.width = score + '%');
+
+      // Pills
+      const pillBox = document.getElementById('pills');
+      pillBox.innerHTML = '';
+      const lower = text.toLowerCase();
+      const urls = (text.match(/https?:\/\/\S+/gi) || []);
+      const urgency = ['urgent','immediately','suspended','restricted','verify','warning'].filter(w => lower.includes(w));
+
+      if (urls.length) addPill(pillBox, urls.length + ' URL' + (urls.length > 1 ? 's' : '') + ' found', t);
+      if (urgency.length) addPill(pillBox, 'Urgency: ' + urgency.slice(0,2).join(', '), t);
+      if (!urls.length && !urgency.length) addPill(pillBox, 'No suspicious patterns', 'safe');
+
+      resultCard.classList.add('active');
+    }
+
+    function addPill(container, label, type) {
+      const s = document.createElement('span');
+      s.className = 'pill pill-' + (type === 'danger' ? 'danger' : 'safe');
+      s.textContent = label;
+      container.appendChild(s);
+    }
+
+    function resetApp() {
+      emailInput.value = '';
+      charCount.textContent = '0 characters';
+      resultCard.classList.remove('active');
+      document.getElementById('riskFill').style.width = '0%';
+      scanBtn.disabled = false;
+      emailInput.focus();
+    }
+  </script>
+</body>
+</html>
